@@ -1,0 +1,16 @@
+[general]
+name=계획인구 격자배분
+qgisMinimumVersion=3.0
+description=KOTI 시군구단위 장래인구를 계획인구(사업지구 신규건축호수) 반영하여 1km 격자에 배분하는 도구. 1단계(신규건축물량 계산) → 2단계(개발/비개발 인구 배분) → 3단계(격자 배분) 3단계 파이프라인으로 구성.
+version=1.0.0
+author=국토연구원 (KRIHS)
+email=
+about=본 플러그인은 국토연구원에서 개발한 시군구단위 장래인구 격자배분 도구입니다. KOTI 장래인구 추계와 사업지구별 신규건축호수를 결합하여 개발지구와 비개발지구 인구를 분리 배분하고, 정책관심구역(거점) 가중치 기반 지수배분 모형으로 1km 격자에 최종 배분합니다.
+tracker=
+repository=
+tags=population,grid,allocation,planning,KOTI,격자배분,인구배분
+homepage=
+category=Vector
+icon=
+experimental=False
+deprecated=False
