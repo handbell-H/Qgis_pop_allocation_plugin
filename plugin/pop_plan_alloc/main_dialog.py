@@ -1,7 +1,7 @@
 from PyQt5.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget,
     QLabel, QPushButton, QPlainTextEdit,
-    QFormLayout, QGroupBox, QDoubleSpinBox,
+    QFormLayout, QGroupBox, QDoubleSpinBox, QSpinBox,
 )
 from PyQt5.QtCore import Qt
 from qgis.gui import QgsFileWidget
@@ -26,6 +26,7 @@ class MainDialog(QDialog):
         tabs.addTab(self._tab1(), '1단계  신규건축물량 계산')
         tabs.addTab(self._tab2(), '2단계  개발/비개발 인구 배분')
         tabs.addTab(self._tab3(), '3단계  격자 배분')
+        tabs.addTab(self._tab4(), '4단계  폐업 시뮬레이션')
 
     # ── Tab 1 ──────────────────────────────────────────────
     def _tab1(self):
@@ -204,6 +205,78 @@ class MainDialog(QDialog):
         self.log3.setFixedHeight(200)
         self.log3.setPlaceholderText('실행 로그가 여기 출력됩니다.')
         layout.addWidget(self.log3)
+        layout.addStretch()
+
+        return w
+
+    # ── Tab 4 ──────────────────────────────────────────────
+    def _tab4(self):
+        w = QWidget()
+        layout = QVBoxLayout(w)
+        layout.setSpacing(10)
+
+        grp_in = QGroupBox('입력')
+        form = QFormLayout(grp_in)
+        form.setLabelAlignment(Qt.AlignRight)
+
+        self.fw_grid4 = QgsFileWidget()
+        self.fw_grid4.setFilter('Shapefile (*.shp)')
+        self.fw_grid4.setToolTip('3단계 출력 SHP — pop_2025/2030/2035/2040 컬럼 필요')
+        form.addRow('격자 레이어 (SHP)', self.fw_grid4)
+
+        self.fw_poi4 = QgsFileWidget()
+        self.fw_poi4.setFilter('Shapefile (*.shp)')
+        self.fw_poi4.setToolTip('폐업 분석 대상 시설 POI SHP')
+        form.addRow('POI 레이어 (SHP)', self.fw_poi4)
+
+        layout.addWidget(grp_in)
+
+        grp_param = QGroupBox('파라미터')
+        fp = QFormLayout(grp_param)
+        fp.setLabelAlignment(Qt.AlignRight)
+
+        self.sp_radius = QSpinBox()
+        self.sp_radius.setRange(1, 100000)
+        self.sp_radius.setSingleStep(100)
+        self.sp_radius.setValue(500)
+        self.sp_radius.setSuffix('  m')
+        self.sp_radius.setFixedWidth(100)
+        fp.addRow('서비스 반경', self.sp_radius)
+
+        self.sp_minpop = QSpinBox()
+        self.sp_minpop.setRange(1, 9999999)
+        self.sp_minpop.setSingleStep(100)
+        self.sp_minpop.setValue(2000)
+        self.sp_minpop.setSuffix('  명')
+        self.sp_minpop.setFixedWidth(100)
+        fp.addRow('최소 배후인구 (임계값)', self.sp_minpop)
+
+        layout.addWidget(grp_param)
+
+        grp_out = QGroupBox('출력')
+        form_out = QFormLayout(grp_out)
+        form_out.setLabelAlignment(Qt.AlignRight)
+
+        self.fw_gpkg4 = QgsFileWidget()
+        self.fw_gpkg4.setStorageMode(QgsFileWidget.SaveFile)
+        self.fw_gpkg4.setFilter('GeoPackage (*.gpkg)')
+        form_out.addRow('저장 경로 (GPKG)', self.fw_gpkg4)
+
+        layout.addWidget(grp_out)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        self.btn_run4 = QPushButton('실행')
+        self.btn_run4.setFixedWidth(100)
+        self.btn_run4.clicked.connect(self._run_step4)
+        btn_row.addWidget(self.btn_run4)
+        layout.addLayout(btn_row)
+
+        self.log4 = QPlainTextEdit()
+        self.log4.setReadOnly(True)
+        self.log4.setFixedHeight(200)
+        self.log4.setPlaceholderText('실행 로그가 여기 출력됩니다.')
+        layout.addWidget(self.log4)
         layout.addStretch()
 
         return w
@@ -395,6 +468,59 @@ class MainDialog(QDialog):
         finally:
             self.btn_run3.setEnabled(True)
 
+    # ── Step 4 실행 ────────────────────────────────────────
+    def _run_step4(self):
+        from .step4_worker import run_step4
+        from qgis.core import QgsVectorLayer
+
+        grid_path = self.fw_grid4.filePath()
+        poi_path  = self.fw_poi4.filePath()
+        gpkg_path = self.fw_gpkg4.filePath()
+
+        self.log4.clear()
+
+        errors = []
+        if not grid_path:
+            errors.append('격자 레이어(SHP)를 선택하세요.')
+        if not poi_path:
+            errors.append('POI 레이어(SHP)를 선택하세요.')
+        if not gpkg_path:
+            errors.append('출력 GPKG 경로를 지정하세요.')
+        if errors:
+            for e in errors:
+                self._log4(f'[오류] {e}')
+            return
+
+        grid_layer = QgsVectorLayer(grid_path, 'grid', 'ogr')
+        if not grid_layer.isValid():
+            self._log4(f'[오류] 격자 레이어 로드 실패: {grid_path}')
+            return
+
+        poi_layer = QgsVectorLayer(poi_path, 'poi', 'ogr')
+        if not poi_layer.isValid():
+            self._log4(f'[오류] POI 레이어 로드 실패: {poi_path}')
+            return
+
+        self.btn_run4.setEnabled(False)
+        try:
+            result = run_step4(
+                grid_layer=grid_layer,
+                poi_layer=poi_layer,
+                output_gpkg_path=gpkg_path,
+                radius_m=self.sp_radius.value(),
+                min_pop=self.sp_minpop.value(),
+                log_fn=self._log4,
+            )
+            self.session['step4'] = result
+            self._log4('─' * 50)
+            self._log4(f'완료: {gpkg_path}')
+        except Exception as e:
+            self._log4(f'[오류] {e}')
+            import traceback
+            self._log4(traceback.format_exc())
+        finally:
+            self.btn_run4.setEnabled(True)
+
     def _log1(self, msg):
         self.log1.appendPlainText(msg)
         self.log1.ensureCursorVisible()
@@ -406,3 +532,7 @@ class MainDialog(QDialog):
     def _log3(self, msg):
         self.log3.appendPlainText(msg)
         self.log3.ensureCursorVisible()
+
+    def _log4(self, msg):
+        self.log4.appendPlainText(msg)
+        self.log4.ensureCursorVisible()

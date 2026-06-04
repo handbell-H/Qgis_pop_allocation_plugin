@@ -215,44 +215,43 @@ def _allocate_all(sgg_grids, step2, dev_map, poi_set,
 
 
 def _allocate_year(grids, dev_gids, poi_set, dev_koti, nondev_koti, a, b, c, d):
-    """단일 시군구·단일 연도 배분"""
-    nondev_grids = [g for g in grids if g['gid'] not in dev_gids]
-    dev_grids    = [g for g in grids if g['gid'] in dev_gids]
+    """단일 시군구·단일 연도 배분
 
+    비개발 인구: 전체 격자(개발격자 포함)에 ratio 가중 배분 → 기존 인구 유지
+    개발 인구:   개발격자에 균등 추가 → 신규 유입분만큼 편승
+    """
     result = {}
 
-    # 비개발지구 배분
-    if nondev_grids:
-        if nondev_koti > 0:
-            weights = {}
-            for g in nondev_grids:
-                r  = max(g['ratio'], 0.0)
-                is_geojom = g['gid'] in poi_set
-                if is_geojom:
-                    w = r ** a if r >= 1 else r ** b
-                else:
-                    w = r ** c if r >= 1 else r ** d
-                weights[g['gid']] = w
-
-            total_w = sum(weights.values())
-            if total_w == 0:
-                eq = nondev_koti / len(nondev_grids)
-                for g in nondev_grids:
-                    result[g['gid']] = round(eq, 4)
+    # 비개발 인구 — 전체 격자 참여 (개발격자도 기존 인구 유지)
+    if nondev_koti > 0:
+        weights = {}
+        for g in grids:
+            r = max(g['ratio'], 0.0)
+            is_geojom = g['gid'] in poi_set
+            if is_geojom:
+                w = r ** a if r >= 1 else r ** b
             else:
-                for g in nondev_grids:
-                    result[g['gid']] = round(
-                        weights[g['gid']] / total_w * nondev_koti, 4
-                    )
-        else:
-            for g in nondev_grids:
-                result[g['gid']] = 0.0
+                w = r ** c if r >= 1 else r ** d
+            weights[g['gid']] = w
 
-    # 개발지구 배분 (균등)
-    if dev_grids:
-        eq_dev = round(dev_koti / len(dev_grids), 4) if dev_koti > 0 else 0.0
+        total_w = sum(weights.values())
+        if total_w == 0:
+            eq = nondev_koti / len(grids)
+            for g in grids:
+                result[g['gid']] = round(eq, 4)
+        else:
+            for g in grids:
+                result[g['gid']] = round(weights[g['gid']] / total_w * nondev_koti, 4)
+    else:
+        for g in grids:
+            result[g['gid']] = 0.0
+
+    # 개발 인구 — 개발격자에 균등 추가
+    dev_grids = [g for g in grids if g['gid'] in dev_gids]
+    if dev_grids and dev_koti > 0:
+        eq_dev = round(dev_koti / len(dev_grids), 4)
         for g in dev_grids:
-            result[g['gid']] = eq_dev
+            result[g['gid']] = round(result[g['gid']] + eq_dev, 4)
 
     return result
 
